@@ -310,6 +310,7 @@ aside,
 
 aside section {
   display: grid;
+  align-content: start;
   justify-items: start;
   gap: 0.6rem;
 }

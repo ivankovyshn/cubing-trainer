@@ -83,7 +83,7 @@ export function sharingView(store, input) {
       h('p', null, 'Спершу додай тренер на початковий екран:'),
       h('ol', null, h('li', null, 'У Safari торкни «Поширити» (Share). У новіших версіях ця кнопка схована за «⋯».'), h('li', null, 'Вибери «На Початковий екран» (Add to Home Screen) і «Додати».'), h('li', null, 'Відкрий тренер із нової іконки й додай ключ уже там.')),
       h('p', { className: 'quiet' }, 'Так він працює на весь екран і без інтернету. До того ж Safari стирає дані сторінок, які тиждень не відкривали, а в програми з іконкою вони лишаються.'),
-      h('details', null, h('summary', null, 'Додати ключ просто тут'), h('div', null, joining(store, input))),
+      h('details', { open: Boolean(input.value) }, h('summary', null, 'Додати ключ просто тут'), h('div', null, joining(store, input))),
     ];
   }
   return [
