@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Тренер</title>
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#f3f5f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#11151b" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Тренер" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-phase="offline">
+    <header>
+      <nav id="tabs" aria-label="Режими"></nav>
+      <p id="title"></p>
+      <nav id="drills" aria-label="Вправи"></nav>
+      <div id="corner">
+        <div id="device"></div>
+        <button type="button" id="about" class="quiet" aria-label="Цей пристрій" title="Цей пристрій"></button>
+      </div>
+    </header>
+
+    <p id="trouble" role="alert" hidden></p>
+    <p id="notice" hidden></p>
+    <p id="loading" role="status" hidden>Завантажую збірки…</p>
+
+    <main id="training" hidden>
+      <div id="stage">
+        <p id="head"></p>
+        <section id="connect" hidden>
+          <h1>Підключи смарт-кубик</h1>
+          <div id="unsupported" hidden></div>
+          <div id="steps">
+            <ol>
+              <li>Закрий csTimer та інші програми, які тримають кубик.</li>
+              <li>Крутни будь-яку грань, щоб він прокинувся.</li>
+              <li>Натисни кнопку й вибери в списку кубик, а не таймер.</li>
+            </ol>
+            <button type="button" id="connect-button">Підключити кубик</button>
+          </div>
+          <p id="message" role="alert"></p>
+          <form id="address" hidden>
+            <label for="address-input">Браузер не прочитав адресу кубика. Впиши її:</label>
+            <p>
+              <input
+                id="address-input"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="AB:12:34:CD:56:EF"
+                pattern="([0-9A-Fa-f]{2}[:\-]?){5}[0-9A-Fa-f]{2}"
+                title="Шість пар цифр і літер A–F, наприклад AB:12:34:CD:56:EF"
+              />
+              <button type="submit">Далі</button>
+              <button type="button" id="address-cancel" class="quiet">Скасувати</button>
+            </p>
+          </form>
+        </section>
+
+        <section id="work" hidden>
+          <p id="hold"></p>
+          <p id="scramble" translate="no" aria-label="Скрамбл"></p>
+          <p id="hint" role="status"></p>
+          <div id="before"></div>
+          <p id="time">0,00</p>
+          <p id="buttons"></p>
+          <div id="result"></div>
+        </section>
+      </div>
+      <aside>
+        <div id="side"></div>
+        <section id="check" hidden>
+          <h2>Кубик очима програми</h2>
+          <div id="seen" class="views"></div>
+          <button type="button" id="differs" class="quiet">Мій виглядає інакше</button>
+          <p id="repair" hidden>
+            Збери його й натисни
+            <button type="button" id="mark-solved">Він зібраний</button>
+          </p>
+        </section>
+      </aside>
+      <div id="below"></div>
+    </main>
+
+    <main id="page" hidden></main>
+  </body>
+</html>

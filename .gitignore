@@ -1,0 +1,4 @@
+# What is done in training stays out of this repository: it is kept in another one, see README.md.
+data/
+_site/
+.DS_Store
