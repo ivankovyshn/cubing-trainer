@@ -1,7 +1,7 @@
 import './older.js';
 import { openBox } from './box.js';
 import { FACES, formatMove, formatMoves, hold, renameMoves, seen } from './cube.js';
-import { daysView } from './days.js';
+import { daysView, planLine, planTiles } from './days.js';
 import { isApple, isTouch } from './device.js';
 import { choice, clock, h, openDialog } from './dom.js';
 import { colourName, sideView } from './draw.js';
@@ -10,6 +10,7 @@ import { f2lMode } from './f2l.js';
 import { linkTimer } from './gan-timer.js';
 import { BrowserHome, ServerHome } from './home.js';
 import { icon } from './icons.js';
+import { KINDS } from './kinds.js';
 import { lsllMode } from './lsll.js';
 import { Metronome } from './metronome.js';
 import { keepCopy } from './offline.js';
@@ -24,8 +25,8 @@ import { Store } from './store.js';
 import { timeByTouch } from './touch.js';
 import { Trainer, makeRouter } from './trainer.js';
 
-const TABS = [['timer', 'Таймер'], ['plan', 'Прорахунок'], ['f2l', 'F2L без пауз'], ['lsll', 'LSLL'], ['wv', 'WV'], ['2gll', '2GLL'], ['progress', 'Прогрес'], ['days', 'Підсумки']];
-const DRILLS = ['f2l', 'lsll', 'wv', '2gll']; // on a phone they share one tab
+const TABS = [['timer', 'Таймер'], ['plan', 'Прорахунок'], ['f2l', 'F2L без пауз'], ['lsll', 'LSLL'], ['oll', 'OLL'], ['pll', 'PLL'], ['wv', 'WV'], ['2gll', '2GLL'], ['progress', 'Прогрес'], ['days', 'Підсумки']];
+const DRILLS = ['f2l', 'lsll', 'oll', 'pll', 'wv', '2gll']; // on a phone they share one tab
 const LAST_DRILL = 'trainer.drill'; // the one that tab opens
 const FIRST_LOOK = 8000; // ms to wait for the solves on a device that has none yet
 const $ = (id) => document.getElementById(id);
@@ -66,10 +67,10 @@ const watch = new Stopwatch({
 
 const hands = { trainer, recorder, watch, isSmart, isTouch, renew: () => trainer.renew(), redraw: () => draw() };
 const modes = { timer: solveMode(store, hands), plan: planMode(store, hands), f2l: f2lMode(store, metronome, hands), lsll: lsllMode(store, hands) };
-const drills = { wv: drill('wv', store, hands), '2gll': drill('2gll', store, hands) };
-const pages = { progress: progressView, days: daysView, wv: drills.wv.page, '2gll': drills['2gll'].page };
+const drills = Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, drill(kind, store, hands)]));
+const pages = { progress: progressView, days: daysView, ...Object.fromEntries(Object.entries(drills).map(([kind, { page }]) => [kind, page])) };
 
-// A tab is a page to read or a mode to train in; WV and 2GLL are both, one after the other: #2gll, then #2gll/train.
+// A tab is a page to read or a mode to train in; single cases are both, one after the other: #2gll, then #2gll/train.
 function place() {
   const [tab, step] = location.hash.slice(1).split('/');
   return TABS.some(([id]) => id === tab) ? { tab, step } : { tab: 'timer' };
@@ -111,7 +112,8 @@ function askAddress() {
 
 // Large, and of no use without Bluetooth.
 const loadLink = () => import('./link.js');
-const cancelled = (error) => error.name === 'NotFoundError' && /cancel/i.test(error.message);
+const reasonOf = (error) => error?.message ?? String(error); // not every browser throws an Error
+const cancelled = (error) => error?.name === 'NotFoundError' && /cancel/i.test(reasonOf(error));
 
 async function connect() {
   const button = $('connect-button');
@@ -147,11 +149,11 @@ async function connect() {
     say('');
     keepAwake();
   } catch (error) {
-    store.note(`failed: ${error.message}`);
+    store.note(`failed: ${reasonOf(error)}`);
     link = null;
     device = null;
     if (cancelled(error)) say('');
-    else say('Не вийшло з’єднатися. Крутни грань, щоб кубик прокинувся, і спробуй ще раз.', error.message);
+    else say('Не вийшло з’єднатися. Крутни грань, щоб кубик прокинувся, і спробуй ще раз.', reasonOf(error));
   } finally {
     button.disabled = false;
     draw();
@@ -328,7 +330,7 @@ function drawTabs(tab) {
   if (isDrill) localStorage.setItem(LAST_DRILL, tab);
   fill($('tabs'), [tab], () => TABS.flatMap(([id, name]) => [
     id === DRILLS[0] && h('a', { href: `#${localStorage.getItem(LAST_DRILL) ?? id}`, className: 'all', 'aria-current': current(isDrill) }, icon('drills'), 'Вправи'),
-    h('a', { href: `#${id}`, className: DRILLS.includes(id) ? 'one' : '', 'aria-current': current(id === tab) }, !DRILLS.includes(id) && icon(id), name),
+    h('a', { href: `#${id}`, className: DRILLS.includes(id) ? 'one' : '', 'aria-current': current(id === tab) }, !DRILLS.includes(id) && icon(id), name.split(' ')[0], h('span', { className: 'long' }, name.slice(name.split(' ')[0].length))),
   ]));
   $('title').textContent = isDrill ? '' : TABS.find(([id]) => id === tab)[1];
   fill($('drills'), [tab], () => isDrill && TABS.filter(([id]) => DRILLS.includes(id)).map(([id, name]) => h('a', { href: `#${id}`, 'aria-current': current(id === tab) }, name.split(' ')[0])));
@@ -359,7 +361,7 @@ function draw() {
   $('connect').hidden = !offline;
   $('work').hidden = $('below').hidden = offline;
   $('connect-button').textContent = device ? 'Підключити знову' : 'Підключити кубик';
-  fill($('head'), [mode, trainer.task, step, store.version], () => mode.head?.() ?? []);
+  fill($('head'), [mode, trainer.task, step, store.version], () => [mode.head?.(), mode.id === 'solve' ? planTiles(store) : planLine(store, mode.id)]);
   fill($('side'), [mode, store.version], () => [mode.about && h('p', { className: 'about' }, mode.about), mode.side()]);
   $('check').hidden = !isSmart() || offline;
   if (!offline) drawWork(now);
@@ -472,7 +474,7 @@ function withoutBluetooth() {
   return [
     h('p', null, 'Safari і Chrome на iPhone та iPad не мають доступу до Bluetooth, тому смарт-кубик тут не під’єднається. Зі звичайним час зупиняє палець.'),
     plain,
-    h('p', { className: 'quiet' }, 'Доступ до Bluetooth має безплатний браузер ', h('a', { href: 'https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055', target: '_blank', rel: 'noopener' }, 'Bluefy'), `. Відкрий у ньому ${address}. З цим кубиком він ще не перевірений.`),
+    h('p', { className: 'quiet' }, 'Доступ до Bluetooth має безплатний браузер ', h('a', { href: 'https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055', target: '_blank', rel: 'noopener' }, 'Bluefy'), `. Відкрий у ньому ${address} і ще раз встав ключ, щоб спроби були спільними. З цим кубиком він ще не перевірений.`),
   ];
 }
 

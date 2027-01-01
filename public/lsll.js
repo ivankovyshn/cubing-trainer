@@ -2,14 +2,17 @@
 
 import { readLast, turnsOf } from './analysis.js';
 import { OLL, PLL } from './algs.js';
-import { OLL_ODDS, PAIRS, PLL_ODDS, stateBefore } from './cases.js';
-import { SOLVED, hold, outOfHold } from './cube.js';
+import { OLL_ODDS, PAIRS, PLL_ODDS, f2lDone, stateBefore } from './cases.js';
+import { SOLVED, cubies, hold, outOfHold } from './cube.js';
 import { choice, count, h, seconds } from './dom.js';
 import { YELLOW_UP, pairStickers, sideView, topView } from './draw.js';
 import { fact } from './f2l.js';
 import { isToday, stagesOf } from './history.js';
-import { caseTimes, mean, ownWays, slowness } from './stats.js';
-import { lastSlotState, pick } from './targets.js';
+import { caseTimes, mean, slowness } from './stats.js';
+import { fitted, pick } from './targets.js';
+import { lastSlotOf } from './ways.js';
+
+const STAGES = [['pair', 'Пара'], ['oll', 'OLL'], ['pll', 'PLL']];
 
 // White cross, yellow last layer on top; or the other way round.
 export function pickHold(cross) {
@@ -22,6 +25,7 @@ export const crossChoice = (store, renew) =>
     renew();
   });
 
+// A small picture for a list.
 export function casePicture(kind, name) {
   if (kind === 'oll') return topView(stateBefore(OLL[name]), YELLOW_UP, { only: true, label: `OLL ${name}` });
   if (kind === 'pll') return topView(stateBefore(PLL[name]), YELLOW_UP, { label: `PLL ${name}` });
@@ -40,7 +44,25 @@ export function slowest(store, kinds, limit) {
     .slice(0, limit);
 }
 
-export function lsllMode(store, { renew }) {
+// What a last slot done with a regular cube was made of. Only the clock saw the attempt itself.
+function planned({ pair, oll, pll }, algorithms) {
+  const top = (kind, options) => topView(stateBefore(algorithms[kind]), YELLOW_UP, options);
+  const part = (picture, name, text) => h('li', null, picture, h('p', null, h('b', null, name), h('span', { className: 'moves' }, text)));
+  return h(
+    'div',
+    { className: 'panel' },
+    h(
+      'ul',
+      { className: 'parts' },
+      part(casePicture('pair', pair), 'Пара', fitted(stateBefore(PAIRS.get(pair)), algorithms.pair, (state) => f2lDone(cubies(state)))),
+      part(top('oll', { only: true, label: `OLL ${oll}` }), `OLL ${oll}`, algorithms.oll),
+      part(top('pll', { arrows: true, label: `PLL ${pll}` }), `PLL ${pll}`, algorithms.pll),
+    ),
+    h('p', { className: 'quiet' }, 'Якщо вставити пару інакше, OLL і PLL можуть вийти інші.'),
+  );
+}
+
+export function lsllMode(store, { renew, isSmart }) {
   return {
     id: 'lsll',
     another: 'Інший випадок',
@@ -58,25 +80,22 @@ export function lsllMode(store, { renew }) {
         oll: pick(weigh('oll', Object.keys(OLL), (name) => OLL_ODDS[name])),
         pll: pick(weigh('pll', Object.keys(PLL), (name) => PLL_ODDS[name])),
       };
-      const ways = { pair: ownWays(stagesOf(store, 'pair'), 12), oll: ownWays(stagesOf(store, 'oll'), 16) };
       const held = pickHold(store.settings.cross);
-      return { target: outOfHold(lastSlotState({ ...wanted, ways }).state, held), held, lead: 0, wanted, goal: (state) => state === SOLVED };
+      const { state, algorithms } = lastSlotOf(store, wanted);
+      return { target: outOfHold(state, held), held, lead: 0, wanted, algorithms, goal: (actual) => actual === SOLVED };
     },
 
-    finish(attempt, { held, wanted }) {
-      if (!attempt.moves) return { result: { wanted } };
+    finish(attempt, { held, wanted, algorithms }) {
+      if (!attempt.moves) return { result: { wanted }, view: { algorithms } };
       const read = attempt.reached && readLast(attempt.start, turnsOf(attempt), held);
       if (!read) return null;
-      const usual = Object.fromEntries(['pair', 'oll', 'pll'].map((kind) => [kind, caseTimes(stagesOf(store, kind)).get(read[kind]?.name)]));
+      const usual = Object.fromEntries(STAGES.map(([kind]) => [kind, caseTimes(stagesOf(store, kind)).get(read[kind]?.name)]));
       return { result: read, view: { usual } };
     },
 
     shown({ record: { result }, view }) {
-      if (!result.oll) {
-        const { oll, pll } = result.wanted;
-        return h('p', { className: 'quiet' }, `Там були OLL ${oll} і PLL ${pll}, якщо пару вставлено звичним способом.`);
-      }
-      const rows = [['pair', 'Пара'], ['oll', 'OLL'], ['pll', 'PLL']].filter(([kind]) => result[kind]);
+      if (!result.oll) return planned(result.wanted, view.algorithms);
+      const rows = STAGES.filter(([kind]) => result[kind]);
       return h(
         'div',
         { className: 'panel wide' },
@@ -105,14 +124,20 @@ export function lsllMode(store, { renew }) {
     },
 
     side() {
-      const today = store.counted('lsll', 'smart').filter(isToday);
+      const smart = isSmart();
+      const today = store.counted('lsll', smart ? 'smart' : 'plain').filter(isToday);
       const compare = (kind) => {
         const recognition = (list) => mean(list.filter((stage) => stage && stage.name !== 'skip').map((stage) => stage.recognition));
         const [now, then] = [recognition(today.map(({ result }) => result[kind])), recognition(store.solves.map(({ last }) => last[kind]))];
         return fact(kind.toUpperCase(), [now === null ? '—' : `${seconds(now)} с`, then !== null && h('small', null, `було ${seconds(then)}`)]);
       };
+      // The time of a regular cube is whole, and compared with the days before.
+      const whole = () => {
+        const [now, then] = [today, store.counted('lsll', 'plain').filter((one) => !isToday(one))].map((list) => mean(list.map(({ time }) => time)));
+        return fact('У середньому', [now === null ? '—' : `${seconds(now)} с`, then !== null && h('small', null, `раніше ${seconds(then)}`)]);
+      };
       return [
-        h('section', null, h('h2', null, 'Впізнавання сьогодні'), h('dl', { className: 'facts' }, compare('oll'), compare('pll')), h('p', { className: 'quiet' }, count(store.counted('lsll').filter(isToday).length, 'спроба', 'спроби', 'спроб'))),
+        h('section', null, h('h2', null, smart ? 'Впізнавання сьогодні' : 'Час сьогодні'), h('dl', { className: 'facts' }, smart ? [compare('oll'), compare('pll')] : whole()), h('p', { className: 'quiet' }, count(today.length, 'спроба', 'спроби', 'спроб'))),
         h('section', null, crossChoice(store, renew)),
         h(
           'section',
@@ -125,6 +150,7 @@ export function lsllMode(store, { renew }) {
               h('li', null, casePicture(kind, name), h('span', null, `${kind.toUpperCase()} ${name}`), h('b', null, seconds(time)), h('small', null, count(tries, 'раз', 'рази', 'разів'))),
             ),
           ),
+          h('p', null, 'Потренувати окремо: ', h('a', { href: '#oll' }, 'OLL'), ', ', h('a', { href: '#pll' }, 'PLL')),
         ),
       ];
     },

@@ -45,22 +45,24 @@ const before = (state, ...parts) => parts.reduce((s, moves) => applyMoves(s, inv
 
 // The last slot with the pair, OLL and PLL asked for. What follows a stage depends on the algorithm used
 // in it, so the person's own ways, { pair: {case: way}, oll: {case: way} }, are used where they are known.
+// `own` tells whether they were.
 export function lastSlotState({ pair, oll, pll, ways = {} }, random = Math.random) {
   const slot = below(4, random);
-  const build = (pairWay, ollWay) => {
+  const build = (pairWay, ollWay, own) => {
     const oriented = before(SOLVED, top(random), anySide(readAlgorithm(PLL[pll]), random), top(random));
     const paired = before(oriented, anySide(readAlgorithm(ollWay), random), top(random));
     const state = before(paired, side(readAlgorithm(pairWay), SLOT_FRONTS[slot]), top(random));
     const right = pllOf(cubies(oriented)) === pll && ollOf(cubies(paired)) === oll && pairOf(state, slot) === pair;
-    return right ? { state, slot } : null;
+    return right ? { state, slot, own } : null;
   };
   const [pairWay, ollWay] = [ways.pair?.[pair], ways.oll?.[oll]];
-  return build(pairWay ?? PAIRS.get(pair), ollWay ?? OLL[oll]) ?? build(PAIRS.get(pair), OLL[oll]);
+  return build(pairWay ?? PAIRS.get(pair), ollWay ?? OLL[oll], true) ?? build(PAIRS.get(pair), OLL[oll], false);
 }
 
-// One case for the drill. After a Winter Variation comes a random PLL, unless the cube has to end solved.
+// One case for the drill. After one that only makes the top one colour comes a random PLL, unless the cube has to
+// end solved.
 export function drillState({ kind, algorithm, endSolved = true }, random = Math.random) {
-  const ending = kind === 'wv' && !endSolved ? pick({ ...PLL_ODDS, skip: 1 }, random) : 'skip';
+  const ending = ['wv', 'oll'].includes(kind) && !endSolved ? pick({ ...PLL_ODDS, skip: 1 }, random) : 'skip';
   const after = ending === 'skip' ? [] : anySide(readAlgorithm(PLL[ending]), random);
   return before(SOLVED, top(random), after, readAlgorithm(algorithm), top(random));
 }
@@ -69,9 +71,11 @@ export function drillState({ kind, algorithm, endSolved = true }, random = Math.
 export function fitted(state, algorithm, done) {
   const body = algorithm.replace(/^U(2'?|')?\s+/, '');
   const turns = ['', 'U', "U'", 'U2'];
+  // Some leave the cube rolled over. It has to be rolled back before the top can be turned.
+  const back = ['', 'x', "x'", 'x2', 'z', "z'"].find((roll) => readAlgorithm(`${body} ${roll} U`).at(-1).face === 'U');
   for (const last of turns) {
     for (const first of turns) {
-      const text = [first, body, last].filter(Boolean).join(' ');
+      const text = [first, body, last && back, last].filter(Boolean).join(' ');
       if (done(applyMoves(state, readAlgorithm(text)))) return text;
     }
   }

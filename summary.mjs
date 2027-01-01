@@ -20,6 +20,7 @@ const { baseline, entries, summaries } = data.read();
 const all = {
   attempts: gather(entries),
   solves: baseline.filter(({ type }) => type === 'solve').map(readSolve).filter((solve) => solve?.whole),
+  summaries,
 };
 
 const written = new Set(summaries.map(({ day }) => day));

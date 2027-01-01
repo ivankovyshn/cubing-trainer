@@ -93,6 +93,15 @@ test('a drill measures recognition from the end of the scramble and notices two 
     for (const algorithm of algorithms) assert.equal(drill(`y ${algorithm} U`, algorithms).looks, 1, name);
   }
   assert.equal(drill('U', ['R']), null); // nothing but the top was turned
+
+  // The own algorithm may make both layers whole on the way: only a stop there means a second look.
+  const twoParts = (stop) => {
+    const [first, second] = ["R U R' U R U2 R'", PLL.Ua].map((text) => quarters(readAlgorithm(text)));
+    const start = applyMoves(SOLVED, invertMoves([...first, ...second]));
+    const turns = [...timed(first), ...timed(second).map((turn) => ({ ...turn, t: turn.t + first.length * 100 - 100 + stop }))];
+    return readDrill(start, turns, hold('U'), 0, [], 700).looks;
+  };
+  assert.deepEqual([300, 900].map(twoParts), [1, 2]);
 });
 
 test('whole solves of mixed cubes are read pair by pair, on any cross colour', () => {

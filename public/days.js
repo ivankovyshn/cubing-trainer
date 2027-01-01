@@ -1,5 +1,7 @@
-// The summary of every day: the numbers of today, and what Claude has written about the days before.
+// The summary of every day: the numbers of today, and what Claude has written about the days before. What the last
+// of them advises is the plan for today.
 
+import { planOf } from './advice.js';
 import { count, decimal, h } from './dom.js';
 import { digest } from './digest.js';
 import { dayOf } from './history.js';
@@ -29,6 +31,40 @@ function numbers({ numbers: list }) {
     list.map(({ name, unit, today, before, start, change }) =>
       h('tr', null, h('td', null, unit === '%' ? name : `${name}, ${unit}`), h('td', null, h('b', null, value(today, unit))), h('td', null, value(before, unit)), h('td', null, value(start, unit)), h('td', { className: SIGNS[change]?.[0] ?? '' }, SIGNS[change]?.[1] ?? ''))),
   );
+}
+
+const isDone = ({ done, goal }) => done >= goal;
+// The plan on the first screen. A touch opens the exercise.
+export function planTiles(store) {
+  const plan = planOf(store);
+  if (!plan) return null;
+  return h(
+    'section',
+    { className: 'goals' },
+    h('p', null, h('b', null, plan.items.every(isDone) ? 'План на сьогодні виконано' : 'План на сьогодні'), h('a', { href: '#days' }, 'Чому такий')),
+    h('div', null, plan.items.map((item) => {
+      const { name, address, goal, done, cases } = item;
+      return h(
+        'a',
+        { className: `goal${isDone(item) ? ' good' : ''}`, href: address },
+        h('span', null, name),
+        h('b', null, `${isDone(item) ? '✓ ' : ''}${done} з ${goal}`),
+        cases.length > 0 && h('small', null, cases.map((one) => one.replace(/^(OLL|PLL|WV) ?/, '')).join(', ')),
+        h('i', { style: `--done: ${Math.min(100, (100 * done) / goal)}%` }),
+      );
+    })),
+  );
+}
+// The same while an exercise goes on: how much of it is done and what comes next.
+export function planLine(store, mode) {
+  const items = planOf(store)?.items ?? [];
+  const own = items.filter((one) => one.mode === mode);
+  if (!own.length) return null;
+  const next = own.every(isDone) ? items.find((one) => !isDone(one)) : null;
+  return [
+    h('span', null, `За планом ${own.map(({ done, goal }) => `${done} з ${goal}`).join(' і ')}`),
+    next ? h('a', { href: next.address }, `Далі: ${next.name} →`) : items.every(isDone) && h('span', { className: 'good' }, 'План на сьогодні виконано'),
+  ];
 }
 
 export function daysView(store) {

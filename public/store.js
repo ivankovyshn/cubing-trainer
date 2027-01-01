@@ -10,7 +10,9 @@ const DEFAULTS = {
   hold: 'DF', // yellow up and green in front: how the cube is held to plan the cross
   f2l: { metronome: true, pace: 2.5, alarm: false, only: true },
   side: 'right', // where the pair of Winter Variation goes in
-  wv: null, // chosen cases; null means the usual ones
+  oll: null, // chosen cases; null means the usual ones
+  pll: null,
+  wv: null,
   wvLeft: null, // the ones chosen on the left; null means the same as on the right
   '2gll': null,
 };

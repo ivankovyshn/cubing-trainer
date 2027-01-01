@@ -115,7 +115,7 @@ function readEnd({ moves, states, cubes, at, end }, from) {
 }
 
 // The same turns, whichever side they were made from; opposite faces have no order.
-function fingerprints(moves) {
+export function fingerprints(moves) {
   return SLOT_FRONTS.map((front) => {
     const list = renameMoves(tidy(moves), hold('U', front).shown);
     for (let i = 1; i < list.length; i++) {
@@ -125,14 +125,16 @@ function fingerprints(moves) {
   });
 }
 
-// A drill: one case, one algorithm. `known` are the algorithms taught for it.
-export function readDrill(start, turns, held, inspection, known) {
+// A drill: one case, one algorithm. `known` are the algorithms taught for it, `patience` is how long the hands may
+// rest, in ms, where one algorithm could have ended and another begun.
+export function readDrill(start, turns, held, inspection, known, patience = 0) {
   const { moves, cubes, end } = follow(start, turns, held);
   const inner = moves.findIndex(({ face }) => face !== 'U');
   if (inner < 0) return null;
   // Both layers whole on the way means one step was finished and another begun,
   // unless the taught algorithm itself is made of two.
-  const whole = firstFrom(inner + 1, end - 1, (i) => f2lDone(cubes[i]) && moves.slice(i).some(({ face }) => face !== 'U')) > 0;
+  const isNext = (i) => f2lDone(cubes[i]) && moves.slice(i).some(({ face }) => face !== 'U') && moves[i].t - moves[i - 1].t >= patience;
+  const whole = firstFrom(inner + 1, end - 1, isNext) > 0;
   const [own] = fingerprints(moves);
   return {
     recognition: inspection + moves[inner].t,

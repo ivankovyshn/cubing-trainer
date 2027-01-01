@@ -195,17 +195,23 @@ const COMPOUND = {
 };
 const COUNT = { '': 1, 2: 2, "'": 3, "2'": 2 };
 
+// How the cube is held after a rotation: `held` tells which face stands where the hands have U, R, F …
+function rotated(held, axis, n) {
+  for (let k = 0; k < n; k++) {
+    const before = held;
+    held = { ...held };
+    for (const [to, from] of Object.entries(ROTATE[axis])) held[to] = before[from];
+  }
+  return held;
+}
+
 export function readAlgorithm(text) {
   const flat = text.replace(/\(([^()]*)\)(\d?)/g, (_, inside, times) => ` ${inside} `.repeat(Number(times || 1)));
   let held = Object.fromEntries(FACES.map((face) => [face, face]));
   const moves = [];
   const play = (symbol, n) => {
     if (ROTATE[symbol]) {
-      for (let k = 0; k < n; k++) {
-        const before = held;
-        held = { ...held };
-        for (const [to, from] of Object.entries(ROTATE[symbol])) held[to] = before[from];
-      }
+      held = rotated(held, symbol, n);
     } else if (COMPOUND[symbol]) {
       for (const part of COMPOUND[symbol]) play(part[0], (COUNT[part.slice(1)] * n) % 4);
     } else if (n) {
@@ -218,4 +224,39 @@ export function readAlgorithm(text) {
     play(match[1], COUNT[match[2] ?? '']);
   }
   return moves;
+}
+
+// The other way round: turns of faces written the way hands do them, with wide and slice turns where those are
+// easier. Every sign costs as much as it is awkward, and the cheapest writing wins. `fronts` are the faces that
+// may be in front at the beginning.
+const AWKWARD = { U: 1, R: 1, F: 1.4, L: 2, D: 1.5, B: 3, r: 1.15, l: 2.2, f: 1.8, d: 3.2, u: 3.2, b: 4, M: 1.9, S: 1.95, E: 4, x: 1.6, y: 2, z: 3 };
+const ENDINGS = ['', '', '2', "'"];
+const times = (sign, n) => [sign[0], ((sign[1] ? 3 : 1) * n) % 4]; // the sign done n times: a face or an axis, and how often
+
+export function writeAlgorithm(moves, fronts = ['F', 'R', 'B', 'L']) {
+  // For every number of moves made, the cheapest way to get there, for each way to hold the cube.
+  const ways = Array.from({ length: moves.length + 1 }, () => new Map());
+  const offer = (i, held, cost, text) => {
+    const key = held.U + held.F;
+    if (!(ways[i].get(key)?.cost <= cost)) ways[i].set(key, { held, cost, text });
+  };
+  for (const front of fronts) offer(0, hold('U', front).actual, 0, []);
+  for (let i = 0; i < moves.length; i++) {
+    const [one, two] = [moves[i], moves[i + 1]];
+    for (const { held, cost, text } of [...ways[i].values()]) {
+      for (const axis of 'xyz') for (const n of [1, 2, 3]) offer(i, rotated(held, axis, n), cost + AWKWARD[axis], [...text, axis + ENDINGS[n]]);
+    }
+    for (const { held, cost, text } of ways[i].values()) {
+      const say = (sign, n, next, used) => offer(i + used, next, cost + AWKWARD[sign] * (n === 2 ? 1.2 : 1), [...text, sign + ENDINGS[n]]);
+      for (const face of FACES) if (held[face] === one.face) say(face, one.n, held, 1);
+      for (const [sign, [turning, ...faces]] of Object.entries(COMPOUND)) {
+        const needed = (n) => faces.map((face) => times(face, n)).map(([face, count]) => held[face] + count);
+        const made = (faces.length > 1 ? [one, two] : [one]).map((move) => move && move.face + move.n);
+        for (const n of [1, 2, 3]) {
+          if (needed(n).toSorted().join() === made.toSorted().join()) say(sign, n, rotated(held, ...times(turning, n)), faces.length);
+        }
+      }
+    }
+  }
+  return [...ways.at(-1).values()].reduce((best, way) => (way.cost < best.cost ? way : best)).text.join(' ');
 }

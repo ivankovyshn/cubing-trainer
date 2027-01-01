@@ -50,6 +50,23 @@ export function pauseBars(pairs, limit) {
   );
 }
 
+const LINE = 16; // px between two texts, one under the other
+// Heights for the texts at the ends of the lines: each at its own line, but not on one another or on the goal.
+function spread(heights, goal) {
+  if (heights.length < 2 && !goal) return heights;
+  const places = [...heights];
+  const middle = goal ?? (Math.min(...heights) + Math.max(...heights)) / 2;
+  for (const side of [-1, 1]) {
+    let free = middle + side * (goal ? LINE : LINE / 2);
+    const own = [...heights.keys()].filter((i) => heights[i] <= middle === side < 0).toSorted((a, b) => side * (heights[a] - heights[b]));
+    for (const i of own) {
+      places[i] = side < 0 ? Math.min(heights[i], free) : Math.max(heights[i], free);
+      free = places[i] + side * LINE;
+    }
+  }
+  return places;
+}
+
 const STEPS = [0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20];
 
 // `series` are { name, key, points: [{ day, value, note }] } over the same days, values in seconds or null.
@@ -67,14 +84,16 @@ export function trend({ title, series, goal, zero = true }) {
 
   const draw = (width) => {
     const roomy = width > 480; // otherwise the names of the lines are only above
-    const edge = { left: 44, right: roomy ? 112 : goal ? 78 : 50, top: 14, bottom: 30 };
+    const ends = series.map(({ points }) => points.findLast(({ value }) => value !== null).value);
+    const words = ends.map((value, i) => `${decimal(value, 2)}${series.length > 1 && roomy ? ` ${series[i].name}` : ''}`);
+    const longest = Math.max(...words.map(({ length }) => length));
+    const edge = { left: 44, right: Math.max(goal ? 78 : 50, 14 + 7.4 * longest), top: 14, bottom: 30 };
     const inner = width - edge.left - edge.right;
     const x = (i) => edge.left + (days.length > 1 ? (inner * i) / (days.length - 1) : inner / 2);
     const y = (value) => height - edge.bottom - ((height - edge.top - edge.bottom) * (value - bottom)) / (top - bottom);
     const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step);
     const every = Math.ceil(days.length / Math.max(2, Math.floor(inner / 70)));
-    const ends = series.map(({ points }) => points.findLast(({ value }) => value !== null).value);
-    const apart = ends.length < 2 || Math.abs(y(ends[0]) - y(ends[1])) > 16;
+    const places = spread(ends.map(y), goal && y(goal));
     const cursor = svg('line', { class: 'cursor', y1: edge.top, y2: height - edge.bottom, visibility: 'hidden' });
 
     let at = days.length - 1;
@@ -133,12 +152,7 @@ export function trend({ title, series, goal, zero = true }) {
           known.map(([cx, cy]) => svg('circle', { class: `dot ${key}`, cx, cy, r: 4.5 })),
         ];
       }),
-      apart &&
-        series.map(({ name }, i) => {
-          const near = goal && Math.abs(y(ends[i]) - y(goal)) < 16; // makes room for the name of the goal
-          const place = near ? y(goal) + (ends[i] < goal ? 20 : -11) : y(ends[i]) + 4;
-          return svg('text', { class: 'end', x: width - edge.right + 10, y: place }, `${decimal(ends[i], 2)}${series.length > 1 && roomy ? ` ${name}` : ''}`);
-        }),
+      words.map((text, i) => svg('text', { class: 'end', x: width - edge.right + 10, y: places[i] + 4 }, text)),
     );
     plot.replaceChildren(picture);
   };

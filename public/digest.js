@@ -1,6 +1,7 @@
 // The numbers of one day against the days before it. The page shows them, and Claude writes the summary of
 // the day from them. Times are in seconds.
 
+import { planOf } from './advice.js';
 import { baselinePauses, byDay, counted, dayOf, pausesOf, stagesOf } from './history.js';
 import { averages, caseTimes, drillCases, mean } from './stats.js';
 
@@ -88,16 +89,17 @@ function solvesOf(cube, now, earlier) {
   return [{ cube: cube === 'smart' ? 'смарт' : 'звичайний', count: today.length, failed: today.filter((time) => time === Infinity).length, best: best(1), bestOf5: best(5), bestOf12: best(12) }];
 }
 
-const MODES = [['solve', 'Таймер'], ['plan', 'Прорахунок'], ['f2l', 'F2L без пауз'], ['lsll', 'LSLL'], ['wv', 'WV'], ['2gll', '2GLL']];
+const MODES = [['solve', 'Таймер'], ['plan', 'Прорахунок'], ['f2l', 'F2L без пауз'], ['lsll', 'LSLL'], ['oll', 'OLL'], ['pll', 'PLL'], ['wv', 'WV'], ['2gll', '2GLL']];
+const DRILLS = [['OLL', 'oll'], ['PLL', 'pll'], ['WV', 'wv'], ['2GLL', '2gll']];
 
-export function digest({ attempts, solves }, day) {
+export function digest({ attempts, solves, summaries = [] }, day) {
   const kept = attempts.filter(({ excluded, at }) => !excluded && dayOf(at) <= day);
   const days = byDay(kept);
   const now = days.get(day) ?? [];
   const earlier = kept.filter(({ at }) => dayOf(at) < day);
   // Each kind of training is compared with the last days on which there was any of it.
   const recent = (mode) => [...byDay(earlier.filter((one) => one.mode === mode)).values()].slice(-BEFORE).flat();
-  const drills = [['WV', 'wv'], ['2GLL', '2gll']].map(([name, mode]) => [mode, drillOf(name, mode, now, earlier)]).filter(([, one]) => one);
+  const drills = DRILLS.map(([name, mode]) => [mode, drillOf(name, mode, now, earlier)]).filter(([, one]) => one);
   const starts = now.map(({ at }) => Date.parse(at) / 60000);
   const slow = [['OLL', 'oll'], ['PLL', 'pll']].flatMap(([name, kind]) =>
     [...caseTimes(stagesOf({ attempts: kept, solves }, kind)).values()].map((one) => ({
@@ -112,6 +114,7 @@ export function digest({ attempts, solves }, day) {
       const count = now.filter((one) => one.mode === mode).length;
       return count ? [{ name, count }] : [];
     }),
+    plan: (planOf({ attempts, summaries }, day)?.items ?? []).map(({ name, cases, goal, done }) => ({ name, cases, goal, done })),
     solves: ['smart', 'plain'].flatMap((cube) => solvesOf(cube, now, earlier)),
     numbers: [...NUMBERS.flatMap((one) => numberOf(one, now, recent(one[1]), solves)), ...drills.flatMap(([, { number }]) => number || [])],
     cases: Object.fromEntries(drills.map(([mode, { cases }]) => [mode, cases])),

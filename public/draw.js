@@ -10,8 +10,38 @@ export const colourName = (face) => NAMES[face];
 export const YELLOW_UP = { U: 'D', D: 'U', F: 'F', B: 'B', R: 'L', L: 'R' }; // green in front
 const BLANK = 'var(--blank)';
 
-// The layer from above, with the stickers around it. `only` leaves the colour of the top and greys the rest.
-export function topView(state, names, { only = false, label } = {}) {
+// Where the corners and the edges of the top are in the picture from above, in the order of cube.js
+const CORNER_SPOTS = [[74, 74], [26, 74], [26, 26], [74, 26]];
+const EDGE_SPOTS = [[74, 50], [50, 74], [26, 50], [50, 26]];
+// Where each piece of the top goes, by the place it is in now. A turn of the whole top says nothing, so the one
+// that leaves the least to move is made first.
+export function pathsOf(state) {
+  const { cp, ep } = cubies(state);
+  const ways = [0, 1, 2, 3].map((k) => {
+    const [corners, edges] = [cp, ep].map((pieces) => pieces.slice(0, 4).map((piece) => (piece - k + 4) % 4));
+    const [c, e] = [corners, edges].map((list) => list.filter((to, from) => to !== from).length);
+    return { corners, edges, order: [c + e, Math.max(c, e), c] };
+  });
+  const [{ corners, edges }] = ways.toSorted((a, b) => a.order.map((value, i) => value - b.order[i]).find(Boolean) ?? 0);
+  return { corners, edges };
+}
+function arrows(state) {
+  const { corners, edges } = pathsOf(state);
+  const arrow = ([x1, y1], [x2, y2], isBoth) => {
+    const long = Math.hypot(x2 - x1, y2 - y1);
+    const [dx, dy] = [(x2 - x1) / long, (y2 - y1) / long];
+    const at = (along, across = 0) => `${(x1 + dx * along - dy * across).toFixed(1)},${(y1 + dy * along + dx * across).toFixed(1)}`;
+    const head = (tip, back) => svg('polygon', { points: [at(tip), at(back, 4), at(back, -4)].join(' ') });
+    return [svg('path', { d: `M${at(isBoth ? 9 : 0)}L${at(long - 9)}` }), head(long - 1, long - 10), isBoth && head(1, 10)];
+  };
+  const draw = (list, spots) =>
+    list.map((to, from) => to !== from && !(list[to] === from && to < from) && arrow(spots[from], spots[to], list[to] === from));
+  return svg('g', { class: 'arrows' }, draw(corners, CORNER_SPOTS), draw(edges, EDGE_SPOTS));
+}
+
+// The layer from above, with the stickers around it. `only` leaves the colour of the top and greys the rest,
+// `arrows` show where its pieces go.
+export function topView(state, names, { only = false, arrows: isMoving = false, label } = {}) {
   const paint = (i) => (only && state[i] !== 'U' ? BLANK : COLOURS[names[state[i]]]);
   const cell = (x, y, width, height, i) => svg('rect', { x, y, width, height, rx: 2, fill: paint(i) });
   const at = (k) => 15 + 24 * k;
@@ -26,6 +56,7 @@ export function topView(state, names, { only = false, label } = {}) {
       cell(at(2 - k), 2, 22, 7, 45 + k),
       cell(2, at(k), 7, 22, 36 + k),
     ]),
+    isMoving && arrows(state),
   );
 }
 

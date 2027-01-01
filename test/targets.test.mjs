@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import { readLast, readSolve } from '../public/analysis.js';
 import { OLL, PLL, TWO_GLL, WV } from '../public/algs.js';
 import { PAIRS, SLOT_FRONTS, f2lDone, ollOf, pairOf, pllOf, twoGllOf, winterOf } from '../public/cases.js';
-import { SOLVED, applyMoves, cubies, hold, mirror, mirrorAlgorithm, readAlgorithm, renameMoves, turn } from '../public/cube.js';
+import { SOLVED, applyMoves, cubies, hold, invertMoves, mirror, mirrorAlgorithm, readAlgorithm, renameMoves, turn } from '../public/cube.js';
 import { averages, caseTimes, drillCases, nextPace, ownWays, pauseLimit, slowness } from '../public/stats.js';
 import { drillState, fitted, lastSlotState, mixedState, pick } from '../public/targets.js';
+import { lastSlotOf, waysOf } from '../public/ways.js';
 
 let seed = 5;
 const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -33,31 +34,47 @@ test('weights are respected', () => {
   assert.ok(Math.abs(counts.b / 4000 - 0.75) < 0.04, `b came up ${counts.b} times`);
 });
 
+// Solves a last slot like a person who knows only these algorithms, and reads what it was made of.
+function solveLastSlot(state, slot, wanted, algorithms) {
+  const moves = [];
+  let now = state;
+  const play = (list) => list.forEach((move) => ((now = turn(now, move.face, move.n)), moves.push(move)));
+  const until = (algorithm, fronts, test) => {
+    for (const front of fronts) {
+      for (const n of [0, 1, 2, 3]) {
+        const list = [...(n ? [{ face: 'U', n }] : []), ...renameMoves(readAlgorithm(algorithm), hold('U', front).actual)];
+        if (test(applyMoves(now, list))) return play(list);
+      }
+    }
+    assert.fail(`${algorithm} does not work`);
+  };
+  const oriented = (s) => f2lDone(cubies(s)) && pllOf(cubies(s)) !== undefined;
+  // With both pieces already in the slot any turn of the top will do for the pair, but not for what follows.
+  until(algorithms.pair, [SLOT_FRONTS[slot]], (s) => f2lDone(cubies(s)) && ollOf(cubies(s)) === wanted.oll);
+  until(algorithms.oll, SLOT_FRONTS, (s) => oriented(s) && pllOf(cubies(s)) === wanted.pll);
+  until(algorithms.pll, SLOT_FRONTS, (s) => pllOf(cubies(s)) === 'skip');
+  const read = readLast(state, moves.map((move, t) => ({ ...move, t: t * 100 })), usual);
+  assert.deepEqual([read.pair.slot, read.pair.name, read.oll.name, read.pll.name], [slot, wanted.pair, wanted.oll, wanted.pll]);
+}
+
 test('a last slot has the pair, OLL and PLL asked for when solved the way it was built', () => {
   const pairs = [...PAIRS.keys()];
   for (let i = 0; i < 150; i++) {
     const wanted = { pair: some(pairs), oll: some(Object.keys(OLL)), pll: some(Object.keys(PLL)) };
     const { state, slot } = lastSlotState(wanted, random);
-    // Solve it like a person who knows only these algorithms.
-    const moves = [];
-    let now = state;
-    const play = (list) => list.forEach((move) => ((now = turn(now, move.face, move.n)), moves.push(move)));
-    const until = (algorithm, fronts, test) => {
-      for (const front of fronts) {
-        for (const n of [0, 1, 2, 3]) {
-          const list = [...(n ? [{ face: 'U', n }] : []), ...renameMoves(readAlgorithm(algorithm), hold('U', front).actual)];
-          if (test(applyMoves(now, list))) return play(list);
-        }
-      }
-      assert.fail(`${algorithm} does not work`);
-    };
-    const oriented = (s) => f2lDone(cubies(s)) && pllOf(cubies(s)) !== undefined;
-    // With both pieces already in the slot any turn of the top will do for the pair, but not for what follows.
-    until(PAIRS.get(wanted.pair), [SLOT_FRONTS[slot]], (s) => f2lDone(cubies(s)) && ollOf(cubies(s)) === wanted.oll);
-    until(OLL[wanted.oll], SLOT_FRONTS, (s) => oriented(s) && pllOf(cubies(s)) === wanted.pll);
-    until(PLL[wanted.pll], SLOT_FRONTS, (s) => pllOf(cubies(s)) === 'skip');
-    const read = readLast(state, moves.map((move, t) => ({ ...move, t: t * 100 })), usual);
-    assert.deepEqual([read.pair.slot, read.pair.name, read.oll.name, read.pll.name], [slot, wanted.pair, wanted.oll, wanted.pll]);
+    solveLastSlot(state, slot, wanted, { pair: PAIRS.get(wanted.pair), oll: OLL[wanted.oll], pll: PLL[wanted.pll] });
+  }
+});
+
+test('the algorithms shown after a last slot lead through it, the own ones too', () => {
+  const solves = readFileSync(new URL('./solves.jsonl', import.meta.url), 'utf8').trim().split('\n').map(JSON.parse).map(readSolve).filter((solve) => solve?.whole);
+  const data = { attempts: [], solves };
+  const own = { pair: waysOf(data, 'pair'), oll: waysOf(data, 'oll') };
+  for (let i = 0; i < 150; i++) {
+    const wanted = { pair: some(Object.keys(i % 2 ? own.pair : Object.fromEntries(PAIRS))), oll: some(Object.keys(i % 3 ? own.oll : OLL)), pll: some(Object.keys(PLL)) };
+    const { state, algorithms } = lastSlotOf(data, wanted, random);
+    const slot = [0, 1, 2, 3].find((one) => pairOf(state, one) === wanted.pair);
+    solveLastSlot(state, slot, wanted, algorithms);
   }
 });
 
@@ -69,18 +86,28 @@ test("the person's own algorithms from the 30 solves are used, and useless ones 
   };
   assert.ok(Object.keys(ways.oll).length >= 20, `${Object.keys(ways.oll).length} own OLL`);
   for (const oll of Object.keys(ways.oll)) {
-    const { state, slot } = lastSlotState({ pair: some([...PAIRS.keys()]), oll, pll: 'T', ways }, random);
+    const { state, slot, own } = lastSlotState({ pair: some([...PAIRS.keys()]), oll, pll: 'T', ways }, random);
     assert.ok(pairOf(state, slot));
+    assert.ok(own, `OLL ${oll}`);
   }
-  assert.ok(lastSlotState({ pair: some([...PAIRS.keys()]), oll: '27', pll: 'T', ways: { oll: { 27: 'R U' } } }, random));
+  assert.equal(lastSlotState({ pair: some([...PAIRS.keys()]), oll: '27', pll: 'T', ways: { oll: { 27: 'R U' } } }, random).own, false);
 });
 
 test('drills bring up their case, and the algorithm shown solves the cube as it lies', () => {
   const flat = (state) => f2lDone(cubies(state)) && pllOf(cubies(state)) !== undefined;
   for (const [name, , ...algorithms] of TWO_GLL) {
-    const state = drillState({ kind: '2gll', algorithm: algorithms[0] }, random);
-    assert.equal(twoGllOf(cubies(state)), name);
-    for (const algorithm of algorithms) assert.equal(applyMoves(state, readAlgorithm(fitted(state, algorithm, solved))), SOLVED, name);
+    const begun = drillState({ kind: '2gll', algorithm: algorithms[0] }, random);
+    assert.equal(twoGllOf(cubies(begun)), name);
+    // However the top is turned before and after, also where the algorithm leaves the cube rolled over, as in TU10.
+    for (const n of [0, 1, 2, 3]) {
+      const state = turn(begun, 'U', n);
+      for (const algorithm of algorithms) assert.equal(applyMoves(state, readAlgorithm(fitted(state, algorithm, solved))), SOLVED, name);
+    }
+  }
+  const rolled = TWO_GLL.find(([name]) => name === 'TU10')[2];
+  for (const n of [0, 1, 2, 3]) {
+    const state = applyMoves(turn(SOLVED, 'U', n), invertMoves(readAlgorithm(rolled)));
+    assert.equal(applyMoves(state, readAlgorithm(fitted(state, rolled, solved))), SOLVED);
   }
   WV.forEach((algorithms, i) => {
     for (const endSolved of [true, false]) {
@@ -93,6 +120,26 @@ test('drills bring up their case, and the algorithm shown solves the cube as it 
       }
     }
   });
+});
+
+test('an OLL comes with some PLL, unless the cube has to end solved', () => {
+  const endings = new Set();
+  for (const [name, algorithm] of Object.entries(OLL)) {
+    for (const endSolved of [true, false]) {
+      const state = drillState({ kind: 'oll', algorithm, endSolved }, random);
+      assert.equal(ollOf(cubies(state)), name);
+      const flat = (after) => f2lDone(cubies(after)) && pllOf(cubies(after)) !== undefined;
+      const after = pllOf(cubies(applyMoves(state, readAlgorithm(fitted(state, algorithm, endSolved ? solved : flat)))));
+      if (endSolved) assert.equal(after, 'skip');
+      else endings.add(after);
+    }
+  }
+  assert.ok(endings.size > 8, [...endings].join());
+  for (const [name, algorithm] of Object.entries(PLL)) {
+    const state = drillState({ kind: 'pll', algorithm, endSolved: false }, random);
+    assert.equal(pllOf(cubies(state)), name);
+    assert.equal(applyMoves(state, readAlgorithm(fitted(state, algorithm, solved))), SOLVED);
+  }
 });
 
 test('slow and unseen cases come up more often', () => {
