@@ -13,6 +13,12 @@ const QIYI_FOURTH = ['01', '00'];
 // that dies together with the old one.
 const CLOSING = 1000;
 
+// Bluefy is the browser that has Bluetooth on an iPhone and an iPad. It finds nothing when a search names services
+// besides names, and the search of the library does: https://github.com/cs0x7f/cstimer/commit/c70eca2
+// So there the page looks for a QiYi cube itself.
+const inBluefy = () => /Bluefy/i.test(navigator.userAgent);
+const findQiyi = () => navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'QY-QYSC' }], optionalServices: [0xfff0] });
+
 function qiyiAddresses(name) {
   const [, fifth, sixth] = /^QY-QYSC-S-([0-9A-F]{2})([0-9A-F]{2})\s*$/i.exec(name) ?? [];
   return fifth ? QIYI_FOURTH.map((fourth) => `CC:A3:00:${fourth}:${fifth}:${sixth}`) : [];
@@ -21,7 +27,7 @@ function qiyiAddresses(name) {
 export async function linkCube(recorder, { device, savedAddress, askAddress, onChange, onInfo, onLost, onLog }) {
   let untried = [];
   const cube = await connectSmartCube({
-    device,
+    device: device ?? (inBluefy() ? await findQiyi() : undefined),
     getSavedMacAddress: async (chosen) => {
       untried = qiyiAddresses(chosen.name ?? '');
       const address = (await savedAddress(chosen)) ?? untried.shift();
